@@ -1,0 +1,810 @@
+diff --git a/html-practice/gcr-codebase/javascript/JS_feature/q1.js b/html-practice/gcr-codebase/javascript/JS_feature/q1.js
+new file mode 100644
+index 0000000..22589ea
+--- /dev/null
++++ b/html-practice/gcr-codebase/javascript/JS_feature/q1.js
+@@ -0,0 +1,80 @@
++"use strict";
++// ============================================================
++// Q1 – Dynamic Data Parser
++// Run: node q1_data_parser.js
++// ============================================================
++
++const apiData = ["25", "true", "false", "NaN", " ", "100px", "3.14", null, undefined];
++
++// --- Validation rule -------------------------------------------------
++// DEBUG OBSERVATION: Number() alone is a poor validator, because
++//   Number(" ")  -> 0   (whitespace silently becomes 0!)
++//   Number(null) -> 0   (null silently becomes 0!)
++// So we also require: a string, non-blank, and a finite result.
++function isValidNumber(value) {
++  if (typeof value !== "string") return false;        // rejects null / undefined
++  if (value.trim() === "") return false;              // rejects " "
++  return Number.isFinite(Number(value));              // rejects "NaN", "100px", "true"
++}
++
++// Reason helper used for the invalid log
++function invalidReason(value) {
++  if (value === null) return "null is not numeric data (Number(null) is a misleading 0)";
++  if (value === undefined) return "undefined -> NaN";
++  if (value.trim() === "") return "blank string (Number(' ') is a misleading 0)";
++  return `cannot be parsed as a number (Number("${value}") = ${Number(value)})`;
++}
++
++// Display raw value so null / undefined / strings are distinguishable
++const show = (v) => (v === null || v === undefined ? String(v) : `"${v}"`);
++
++const validNumbers = [];     // numeric data we accept
++const invalidEntries = [];   // everything we skip (logged separately)
++
++console.log("=== Q1: DYNAMIC DATA PARSER REPORT ===\n");
++console.log("#  | Raw        | Number | Boolean | String      | Status");
++console.log("---+------------+--------+---------+-------------+--------");
++
++// Task 1 + 4: loop, convert each value to Number / Boolean / String
++for (let i = 0; i < apiData.length; i++) {
++  const raw = apiData[i];
++
++  const asNumber = Number(raw);     // "25"->25, "true"->NaN, null->0, undefined->NaN
++  const asBoolean = Boolean(raw);   // every non-empty string is true, even "false" and "NaN"!
++  const asString = String(raw);     // null -> "null", undefined -> "undefined"
++
++  // Task 2 + 3: split into valid / invalid arrays
++  let status;
++  if (isValidNumber(raw)) {
++    validNumbers.push(asNumber);
++    status = "VALID   ";
++  } else {
++    invalidEntries.push({ index: i, raw: show(raw), reason: invalidReason(raw) });
++    status = "INVALID ";
++  }
++
++  // Conditional formatting: tick for valid, cross for invalid
++  const mark = status.trim() === "VALID" ? "✔" : "✖";
++  console.log(
++    `${String(i).padEnd(2)} | ${show(raw).padEnd(10)} | ${String(asNumber).padEnd(6)} | ` +
++    `${String(asBoolean).padEnd(7)} | ${show(asString).padEnd(11)} | ${mark} ${status}`
++  );
++}
++
++console.log("\n--- Valid numeric data ---");
++console.log(validNumbers);
++
++console.log("\n--- Invalid entries (skipped) ---");
++for (const item of invalidEntries) {
++  console.log(`  [index ${item.index}] ${item.raw} -> ${item.reason}`);
++}
++
++// Small aggregate computed with a loop
++let sum = 0;
++for (const n of validNumbers) sum += n;
++
++console.log("\n--- Summary ---");
++console.log(`Total entries : ${apiData.length}`);
++console.log(`Valid         : ${validNumbers.length}`);
++console.log(`Invalid       : ${invalidEntries.length}`);
++console.log(`Sum of valid  : ${sum}`);
+\ No newline at end of file
+diff --git a/html-practice/gcr-codebase/javascript/JS_feature/q10.js b/html-practice/gcr-codebase/javascript/JS_feature/q10.js
+new file mode 100644
+index 0000000..105cf65
+--- /dev/null
++++ b/html-practice/gcr-codebase/javascript/JS_feature/q10.js
+@@ -0,0 +1,88 @@
++"use strict";
++// ============================================================
++// Q10 – Nested Hoisting and Closures
++// Run: node q10_nested_hoisting_closures.js
++// ============================================================
++
++// ---------- ORIGINAL ----------
++function outer() {
++  console.log(count);   // ?
++  var count = 5;
++  function inner() {
++    console.log(count); // ?
++    var count = 10;
++  }
++  inner();
++}
++console.log("--- Original ---");
++outer();
++
++// ---------- 1. PREDICTION ----------
++//  Output:  undefined
++//           undefined
++//  - outer():  `var count` is hoisted to the top of outer and set to
++//    undefined, so the first log prints undefined (not 5, not an error).
++//  - inner():  inner has its OWN `var count`, hoisted to the top of inner
++//    as undefined. It SHADOWS outer's count (which is 5 by then), so the
++//    log prints undefined, not 5 and not 10.
++
++// ---------- 2. SEPARATE MEMORY CONTEXTS ----------
++//  Each function call creates its own execution context:
++//
++//   Global EC     : outer -> function
++//   outer() EC    : count = undefined (creation) -> 5 (execution); inner -> function
++//   inner() EC    : count = undefined (creation) -> 10 (execution)
++//
++//  Two different variables, both named `count`. The inner one shadows the
++//  outer one, so the scope-chain lookup stops at inner's own count.
++
++// ---------- Closure contrast: remove inner's `var count` ----------
++function outerClosure() {
++  var count = 5;
++  function inner() {
++    console.log(count);   // no local count -> walks the scope chain -> outer's 5
++  }
++  inner();
++}
++console.log("\n--- Closure: inner has no own count ---");
++outerClosure();           // 5
++
++// ---------- 3. INNER AS ARROW FUNCTION ----------
++function outerArrow() {
++  console.log(count);     // undefined (same as before)
++  var count = 5;
++  const inner = () => {
++    console.log(count);   // undefined: arrow functions ALSO create a function
++    var count = 10;       // scope, so `var count` is hoisted inside it too
++  };
++  inner();
++}
++console.log("\n--- Arrow inner ---");
++outerArrow();             // undefined, undefined (same output)
++
++// What actually changes with an arrow:
++//  a) `const inner` is NOT hoisted as callable: calling inner() above its
++//     definition throws ReferenceError (TDZ). A declaration would work.
++//  b) Arrows have no own `this` / `arguments` (not visible with this example).
++function outerArrowEarlyCall() {
++  try {
++    inner();              // too early
++  } catch (err) {
++    console.log(`${err.name}: ${err.message}`);
++  }
++  const inner = () => console.log("inner ran");
++  inner();
++}
++console.log("\n--- Arrow called before definition ---");
++outerArrowEarlyCall();
++
++// ---------- 4. DEBUG SESSION NOTES ----------
++//  Put breakpoints on the first line of outer() and inner() and press F5.
++//  CALL STACK when paused inside inner():
++//      inner               <- top (currently executing)
++//      outer
++//      (anonymous)         <- module wrapper for this file
++//  Flow: global -> outer pushed -> outer runs, calls inner -> inner pushed ->
++//  inner logs & returns (popped) -> outer returns (popped).
++//  In the VARIABLES panel: `count` under Local of outer shows undefined then 5;
++//  under Local of inner it shows undefined then 10, two separate entries.
+\ No newline at end of file
+diff --git a/html-practice/gcr-codebase/javascript/JS_feature/q2.js b/html-practice/gcr-codebase/javascript/JS_feature/q2.js
+new file mode 100644
+index 0000000..20e6ec1
+--- /dev/null
++++ b/html-practice/gcr-codebase/javascript/JS_feature/q2.js
+@@ -0,0 +1,77 @@
++"use strict";
++// ============================================================
++// Q2 – Employee Bonus Calculator
++// Run: node q2_bonus_calculator.js
++// ============================================================
++
++const employees = [
++  { name: "Amit", salary: "45000", years: "5" },
++  { name: "Sara", salary: "38000", years: "2" },
++  { name: "Kiran", salary: "52000", years: "7" }
++];
++
++// Strict-mode validation (Task 3): assigning to an undeclared variable throws.
++try {
++  bonusTotal = 0; // no let/const/var -> ReferenceError in strict mode
++} catch (err) {
++  console.log(`[strict mode] ${err.name}: ${err.message}\n`);
++}
++
++// Strict numeric conversion: Number("") is 0 and Number(undefined) is NaN,
++// so we explicitly reject missing / blank / non-numeric values.
++function toNumber(value, field) {
++  if (value === undefined || value === null || String(value).trim() === "") {
++    throw new TypeError(`"${field}" is empty or missing`);
++  }
++  const n = Number(value);
++  if (!Number.isFinite(n)) throw new TypeError(`"${field}" is not numeric: ${value}`);
++  return n;
++}
++
++function processEmployee(emp) {
++  if (emp === null || typeof emp !== "object") {
++    throw new TypeError("Employee record is not an object");
++  }
++  // Missing-property check (Task 5)
++  for (const key of ["name", "salary", "years"]) {
++    if (!(key in emp)) throw new ReferenceError(`Missing property "${key}"`);
++  }
++
++  const salary = toNumber(emp.salary, "salary");   // Task 1
++  const years = toNumber(emp.years, "years");      // Task 1
++
++  // Task 2: > 3 years -> 10%, otherwise 5% (exactly 3 years gets 5%)
++  const bonus = years > 3 ? salary * 0.1 : salary * 0.05;
++  return { name: emp.name, salary, years, bonus, total: salary + bonus };
++}
++
++const fmt = (n) => n.toLocaleString("en-IN", { minimumFractionDigits: 2 });
++
++function report(list, title) {
++  console.log(`=== ${title} ===`);
++  for (const emp of list) {
++    try {
++      const r = processEmployee(emp);
++      // Task 4: template strings
++      console.log(
++        `Employee: ${r.name.padEnd(6)} | Salary: ₹${fmt(r.salary)} | Years: ${r.years} | ` +
++        `Rate: ${r.years > 3 ? "10%" : "5%"} | Bonus: ₹${fmt(r.bonus)} | Total: ₹${fmt(r.total)}`
++      );
++    } catch (err) {
++      console.log(`⚠ Skipped record -> ${err.name}: ${err.message}`);
++    }
++  }
++  console.log();
++}
++
++report(employees, "BONUS REPORT");
++
++// Error-handling demo: bad conversion, missing property, null record
++report(
++  [
++    { name: "Ravi", salary: "abc", years: "3" },
++    { name: "Neha", years: "4" },
++    null
++  ],
++  "ERROR HANDLING DEMO"
++);
+\ No newline at end of file
+diff --git a/html-practice/gcr-codebase/javascript/JS_feature/q3.js b/html-practice/gcr-codebase/javascript/JS_feature/q3.js
+new file mode 100644
+index 0000000..279db00
+--- /dev/null
++++ b/html-practice/gcr-codebase/javascript/JS_feature/q3.js
+@@ -0,0 +1,70 @@
++"use strict";
++// ============================================================
++// Q3 – Transaction Validator
++// Run: node q3_transaction_validator.js
++// Debug: set a breakpoint on the `debugger;` line (or click the gutter in
++//        VS Code), press F5, and add Watch: index, tx, valid.length, invalid.length
++// ============================================================
++
++const transactions = [
++  { id: 1, amount: 2000 },
++  { id: 2, amount: -500 },
++  { id: 3 },
++  null
++];
++
++// ---- Custom error hierarchy -------------------------------------------
++class TransactionError extends Error {
++  constructor(message, tx) {
++    super(message);
++    this.name = this.constructor.name; // e.g. "NegativeAmountError"
++    this.transaction = tx;
++  }
++}
++class NullEntryError extends TransactionError {}
++class MissingFieldError extends TransactionError {}
++class NegativeAmountError extends TransactionError {}
++
++function validate(tx) {
++  // Order matters: check null FIRST, otherwise tx.id would throw a TypeError.
++  if (tx === null) throw new NullEntryError("Transaction entry is null", tx);
++  if (tx.id === undefined || tx.amount === undefined) {
++    const missing = ["id", "amount"].filter((k) => tx[k] === undefined);
++    throw new MissingFieldError(`Missing field(s): ${missing.join(", ")}`, tx);
++  }
++  if (tx.amount < 0) throw new NegativeAmountError(`Negative amount: ${tx.amount}`, tx);
++  return tx;
++}
++
++const valid = [];
++const invalid = [];
++const errorCounts = {}; // categorised by error type
++
++for (let index = 0; index < transactions.length; index++) {
++  const tx = transactions[index];
++  debugger; // <-- BREAKPOINT: watch index, tx, valid, invalid (no effect without a debugger)
++  try {
++    valid.push(validate(tx));
++  } catch (err) {
++    // Categorise by type
++    errorCounts[err.name] = (errorCounts[err.name] || 0) + 1;
++    invalid.push({ index, type: err.name, message: err.message, tx });
++  }
++}
++
++console.log("=== TRANSACTION REPORT ===\n");
++console.log("Valid transactions:");
++for (const t of valid) console.log(`  ✔ id=${t.id}, amount=${t.amount}`);
++
++console.log("\nInvalid transactions:");
++for (const e of invalid) {
++  console.log(`  ✖ [index ${e.index}] ${e.type}: ${e.message} -> ${JSON.stringify(e.tx)}`);
++}
++
++console.log("\nErrors by category:");
++for (const [type, count] of Object.entries(errorCounts)) console.log(`  ${type}: ${count}`);
++
++console.log("\n--- Totals ---");
++console.log(`Successful: ${valid.length}`);
++console.log(`Failed    : ${invalid.length}`);
++console.log(`Total     : ${transactions.length}`);
+\ No newline at end of file
+diff --git a/html-practice/gcr-codebase/javascript/JS_feature/q4.js b/html-practice/gcr-codebase/javascript/JS_feature/q4.js
+new file mode 100644
+index 0000000..771baf1
+--- /dev/null
++++ b/html-practice/gcr-codebase/javascript/JS_feature/q4.js
+@@ -0,0 +1,51 @@
++"use strict";
++// ============================================================
++// Q4 – Debugging Mystery
++// Run: node q4_debugging_mystery.js
++// ============================================================
++
++// ---- 1. The broken code (wrapped in try/catch so the file keeps running) ----
++function showMessage() {
++  greeting = "Welcome"; // undeclared!
++  console.log(greeting);
++}
++
++console.log("--- Broken version ---");
++try {
++  showMessage();
++} catch (err) {
++  console.log(`${err.name}: ${err.message}`);
++}
++
++// WHY IT FAILS:
++//  An assignment to a name that was never declared (no var/let/const) is, in
++//  sloppy mode, silently turned into a property on the global object
++//  (an "implicit global"). Strict mode removes that fallback: the engine looks
++//  up `greeting`, finds no binding in any scope, and throws
++//  ReferenceError: greeting is not defined.
++
++// ---- 2. The fix ----
++function showMessageFixed() {
++  const greeting = "Welcome"; // declared -> scoped to this function only
++  console.log(greeting);
++}
++
++console.log("\n--- Fixed version ---");
++showMessageFixed();
++
++console.log("Does 'greeting' leak outside? ->", typeof greeting); // "undefined"
++
++// HOW SCOPE RULES CHANGED THE BEHAVIOUR:
++//  Before: greeting became a GLOBAL (visible everywhere, easy to clobber).
++//  After : `const` creates a block/function-scoped binding. It exists only
++//          inside showMessageFixed, so nothing leaks and typos are caught early.
++
++// ---- 3. Debugger exercise (VS Code) ----
++//  a) Click the gutter next to `const greeting = ...` in showMessageFixed.
++//  b) Press F5 -> add Watch expression: greeting
++//     (before the line runs it shows <TDZ / uninitialized>; after -> "Welcome")
++//  c) CALL STACK panel while paused:
++//        showMessageFixed   <- current frame
++//        (anonymous)        <- module wrapper, runs this file
++//        Module._compile ... <- Node internals
++//  d) Step Over (F10) to execute console.log; Step Out (Shift+F11) to return.
+\ No newline at end of file
+diff --git a/html-practice/gcr-codebase/javascript/JS_feature/q5.js b/html-practice/gcr-codebase/javascript/JS_feature/q5.js
+new file mode 100644
+index 0000000..5e7dbd0
+--- /dev/null
++++ b/html-practice/gcr-codebase/javascript/JS_feature/q5.js
+@@ -0,0 +1,94 @@
++"use strict";
++// ============================================================
++// Q5 – Hoisting Lab: The Sequence Trap
++// Run: node q5_hoisting_lab.js
++// ============================================================
++
++// ---------- PART 0: PREDICTION ----------
++// Predicted output of the original code:
++//   undefined      (var score is hoisted & initialised to undefined)
++//   Game started   (function declaration is hoisted with its body)
++//   ready          (startGame() is called AFTER `let status` was initialised)
++
++console.log("--- Original code ---");
++console.log(score);   // undefined  <- the "trap": no error, but a wrong value
++announce();           // "Game started"
++var score = 50;
++function announce() { console.log("Game started"); }
++
++let status = "ready";
++startGame();          // "ready"
++function startGame() {
++  console.log(status);
++}
++
++// ---------- PART 1: MEMORY STATE OF EACH HOISTED ELEMENT ----------
++//  Element        | Hoisted? | State during creation phase
++//  ---------------+----------+----------------------------------------------
++//  var score      | yes      | allocated, initialised to undefined
++//  announce()     | yes      | fully hoisted: name AND body available
++//  let status     | yes      | allocated but UNINITIALISED (Temporal Dead Zone)
++//                 |          | until the line `let status = ...` executes
++//  startGame()    | yes      | fully hoisted (declaration)
++//  The "trap": reading score early gives undefined, not an error; reading
++//  `status` early would throw ReferenceError (TDZ).
++
++// ---------- PART 2: FIXED VERSION ----------
++function fixedVersion() {
++  console.log("\n--- Fixed version ---");
++  const score = 50;                          // declared & assigned BEFORE use
++  const status = "ready";                    // initialised BEFORE startGame() runs
++
++  function announce() { console.log("Game started"); }
++  function startGame() { console.log(status); }
++
++  console.log(score);   // 50
++  announce();
++  startGame();
++}
++fixedVersion();
++
++// TDZ demonstration: calling startGame before `let` is initialised
++function tdzDemo() {
++  console.log("\n--- TDZ demo (let accessed too early) ---");
++  try {
++    earlyStart();                // runs while `state` is still in the TDZ
++  } catch (err) {
++    console.log(`${err.name}: ${err.message}`);
++  }
++  let state = "ready";
++  function earlyStart() { console.log(state); }
++}
++tdzDemo();
++
++// ---------- PART 3: ARROW FUNCTION VERSION ----------
++function arrowVersion() {
++  console.log("\n--- Arrow function comparison ---");
++
++  // (a) const arrow: binding is in the TDZ -> ReferenceError
++  try { announceConst(); } catch (err) { console.log(`const arrow : ${err.name}: ${err.message}`); }
++
++  // (b) var arrow: binding hoisted as undefined -> TypeError
++  try { announceVar(); } catch (err) { console.log(`var arrow   : ${err.name}: ${err.message}`); }
++
++  const announceConst = () => console.log("Game started (const arrow)");
++  var announceVar = () => console.log("Game started (var arrow)");
++
++  // After the definition lines they work normally
++  announceConst();
++  announceVar();
++
++  // Full rewrite using arrows, in a safe order
++  const score = 50;
++  const status = "ready";
++  const startGame = () => console.log(status);
++  console.log(score);
++  startGame();
++}
++arrowVersion();
++
++// KEY DIFFERENCE:
++//  function declarations -> hoisted WITH body (callable before definition)
++//  arrow functions       -> are just values assigned to a variable, so they
++//  follow that variable's rules: const/let = TDZ (ReferenceError),
++//  var = undefined until assignment (TypeError: not a function).
+\ No newline at end of file
+diff --git a/html-practice/gcr-codebase/javascript/JS_feature/q6.js b/html-practice/gcr-codebase/javascript/JS_feature/q6.js
+new file mode 100644
+index 0000000..5bc0e26
+--- /dev/null
++++ b/html-practice/gcr-codebase/javascript/JS_feature/q6.js
+@@ -0,0 +1,73 @@
++"use strict";
++// ============================================================
++// Q6 – Pyramid Pattern Generator
++// Run: node q6_pyramid_pattern.js        (default 5 rows)
++//      node q6_pyramid_pattern.js 7      (user input = 7 rows)
++// ============================================================
++
++// ---- Task 3: user input with default = 5 ----
++function getRows() {
++  const arg = Number.parseInt(process.argv[2], 10);
++  return Number.isInteger(arg) && arg > 0 ? arg : 5;  // fallback to default
++}
++const ROWS = getRows();
++
++// ---- Base version with let ----
++function pyramidLet(rows) {
++  for (let i = 1; i <= rows; i++) {        // i lives only inside this loop
++    let line = "";
++    for (let j = 1; j <= i; j++) {         // j lives only inside the inner loop
++      line += "* ";
++    }
++    console.log(line.trimEnd());
++    // DEBUG: breakpoint here. Watch i, j (j is out of scope here), line.
++  }
++}
++console.log(`--- Pyramid with let (${ROWS} rows) ---`);
++pyramidLet(ROWS);
++
++// ---- Task 1: replace let with var ----
++function pyramidVar(rows) {
++  for (var i = 1; i <= rows; i++) {        // var -> function-scoped, hoisted
++    var line = "";
++    for (var j = 1; j <= i; j++) {
++      line += "* ";
++    }
++    console.log(line.trimEnd());
++  }
++  // OBSERVATION 1: the printed pattern is IDENTICAL.
++  // OBSERVATION 2: the variables LEAK out of the loops:
++  console.log(`After loops -> i = ${i}, j = ${j}, line = "${line.trimEnd()}"`);
++  // i = rows+1 (the value that ended the loop), j = last i + 1.
++  // With let these would be a ReferenceError here.
++}
++console.log(`\n--- Pyramid with var ---`);
++pyramidVar(ROWS);
++
++// ---- Task 2: variable re-use / closure capture ----
++function closureDemo(rows) {
++  const withVar = [];
++  const withLet = [];
++  for (var a = 1; a <= rows; a++) withVar.push(() => a);   // ONE shared `a`
++  for (let b = 1; b <= rows; b++) withLet.push(() => b);   // NEW `b` per iteration
++  console.log("var captured:", withVar.map((fn) => fn()));  // [6,6,6,6,6]
++  console.log("let captured:", withLet.map((fn) => fn()));  // [1,2,3,4,5]
++}
++console.log("\n--- Variable re-use: closures ---");
++closureDemo(ROWS);
++// STEP-BY-STEP DEBUG NOTES:
++//  With var, the debugger's Watch panel shows a single `i` in the Local scope
++//  that is mutated every iteration. With let, the Block scope shows a fresh
++//  `i` per iteration. Also: if the inner loop re-used `var i` instead of `j`,
++//  the inner loop would reset the outer counter -> wrong/infinite output.
++
++// ---- Task 4: strict mode catches undeclared loop variables ----
++function undeclaredLoopVar() {
++  for (k = 1; k <= 3; k++) { }   // `k` never declared
++}
++console.log("\n--- Strict mode check ---");
++try {
++  undeclaredLoopVar();
++} catch (err) {
++  console.log(`${err.name}: ${err.message}`);  // ReferenceError: k is not defined
++}
+\ No newline at end of file
+diff --git a/html-practice/gcr-codebase/javascript/JS_feature/q7.js b/html-practice/gcr-codebase/javascript/JS_feature/q7.js
+new file mode 100644
+index 0000000..d2c4b92
+--- /dev/null
++++ b/html-practice/gcr-codebase/javascript/JS_feature/q7.js
+@@ -0,0 +1,67 @@
++"use strict";
++// ============================================================
++// Q7 – Smart Calculator
++// Run: node q7_smart_calculator.js
++// ============================================================
++
++const operations = ["add", "divide", "power", "root", "subtract"];
++const num1 = 25, num2 = 0;
++
++// ---- Custom errors ----
++class CalculatorError extends Error {
++  constructor(message) { super(message); this.name = this.constructor.name; }
++}
++class DivideByZeroError extends CalculatorError {}
++class NegativeRootError extends CalculatorError {}
++class InvalidOperationError extends CalculatorError {}
++
++function calculate(op, a, b) {
++  switch (op) {
++    case "add":
++      return a + b;
++    case "subtract":
++      return a - b;
++    case "divide":
++      if (b === 0) throw new DivideByZeroError(`Cannot divide ${a} by zero`);
++      return a / b;
++    case "power":
++      return a ** b;
++    case "root":                      // square root of the first number
++      if (a < 0) throw new NegativeRootError(`Cannot take the root of negative number ${a}`);
++      return Math.sqrt(a);
++    default:
++      throw new InvalidOperationError(`Unknown operation "${op}"`);
++  }
++}
++
++function runAll(cases) {
++  const results = [];
++  for (const [op, a, b] of cases) {
++    try {
++      results.push({ op, a, b, status: "OK", output: calculate(op, a, b) });
++    } catch (err) {
++      results.push({ op, a, b, status: "ERROR", output: `${err.name}: ${err.message}` });
++    }
++  }
++  return results;
++}
++
++function printSummary(title, results) {
++  console.log(`=== ${title} ===`);
++  console.log("Operation  | Inputs      | Status | Result");
++  console.log("-----------+-------------+--------+-----------------------------");
++  for (const r of results) {
++    const icon = r.status === "OK" ? "✔" : "✖";
++    console.log(
++      `${r.op.padEnd(10)} | ${`${r.a}, ${r.b}`.padEnd(11)} | ${icon} ${r.status.padEnd(4)} | ${r.output}`
++    );
++  }
++  const ok = results.filter((r) => r.status === "OK").length;
++  console.log(`\nSucceeded: ${ok}  Failed: ${results.length - ok}\n`);
++}
++
++// Main run with the given data
++printSummary("CALCULATOR SUMMARY", runAll(operations.map((op) => [op, num1, num2])));
++
++// Extra edge cases: negative root + unrecognised operation
++printSummary("EDGE CASES", runAll([["root", -9, 0], ["modulo", 10, 3]]));
+\ No newline at end of file
+diff --git a/html-practice/gcr-codebase/javascript/JS_feature/q8.js b/html-practice/gcr-codebase/javascript/JS_feature/q8.js
+new file mode 100644
+index 0000000..2c4993c
+--- /dev/null
++++ b/html-practice/gcr-codebase/javascript/JS_feature/q8.js
+@@ -0,0 +1,71 @@
++"use strict";
++// ============================================================
++// Q8 – Strict Mode Showdown
++// Run: node q8_strict_mode_showdown.js
++//
++// This file itself is strict, but a function built with `new Function(...)`
++// does NOT inherit strictness, so we can run the SAME code both ways
++// (a strict SyntaxError would otherwise stop this whole file from loading).
++// ============================================================
++
++const original = `
++  function demo(a, a) {
++    total = 10;
++    delete total;
++  }
++  demo(5, 10);
++`;
++
++const cases = [
++  { label: "Original code (all three problems)", body: original + " return typeof total;" },
++  { label: "A) duplicate parameter names", body: "function demo(a, a) { return a; } return demo(5, 10);" },
++  { label: "B) assignment to undeclared variable", body: "function demo() { total = 10; return total; } return demo();" },
++  { label: "C) delete on a plain identifier", body: "var total = 1; function demo() { delete total; } demo(); return 'finished';" }
++];
++
++function run(body, strict) {
++  const code = (strict ? '"use strict";\n' : "") + body;
++  try {
++    const result = new Function(code)();
++    return `OK -> returned ${JSON.stringify(result)}`;
++  } catch (err) {
++    return `${err.name}: ${err.message}`;
++  } finally {
++    // clean up the implicit global created in sloppy mode
++    if (Object.hasOwn(globalThis, "total")) delete globalThis.total;
++  }
++}
++
++for (const c of cases) {
++  console.log(`\n### ${c.label}`);
++  console.log("  sloppy :", run(c.body, false));
++  console.log("  strict :", run(c.body, true));
++}
++
++// ---------------- RECORDED DIFFERENCES ----------------
++//  Problem                  | Sloppy mode                        | Strict mode
++//  -------------------------+------------------------------------+------------------------------------
++//  function demo(a, a)      | allowed; the 2nd `a` wins (a=10)   | SyntaxError: Duplicate parameter name
++//  total = 10 (undeclared)  | creates a global variable          | ReferenceError: total is not defined
++//  delete total             | silently ignored / deletes global  | SyntaxError: Delete of an unqualified identifier
++//
++// NOTE: both SyntaxErrors happen at PARSE time, before any code runs, so in
++// strict mode the original function never even executes.
++//
++// WHY STRICT MODE FORBIDS THESE:
++//  - Duplicate params: the first `a` becomes unreachable, which is almost
++//    always a typo and makes `arguments`/parameter logic ambiguous.
++//  - Implicit globals: a misspelt variable name would silently pollute the
++//    global scope instead of failing loudly.
++//  - delete on a variable: variables are not properties you can remove;
++//    allowing it hides bugs and blocks engine optimisations.
++
++// ---------------- CORRECT ES6 VERSION ----------------
++function demoFixed(a, b = 0) {          // unique parameter names (+ ES6 default)
++  let total = a + b;                    // declared with let
++  const settings = { total };           // delete works on object PROPERTIES
++  delete settings.total;
++  return { total, settingsAfterDelete: settings };
++}
++console.log("\n### Correct ES6 version");
++console.log(demoFixed(5, 10)); // { total: 15, settingsAfterDelete: {} }
+\ No newline at end of file
+diff --git a/html-practice/gcr-codebase/javascript/JS_feature/q9.js b/html-practice/gcr-codebase/javascript/JS_feature/q9.js
+new file mode 100644
+index 0000000..60614ce
+--- /dev/null
++++ b/html-practice/gcr-codebase/javascript/JS_feature/q9.js
+@@ -0,0 +1,69 @@
++"use strict";
++// ============================================================
++// Q9 – JSON Audit
++// Run: node q9_json_audit.js
++// Debug: breakpoint on the JSON.parse line; step (F10) through entry 3
++//        ('{invalid}') and watch control jump from `try` straight to `catch`,
++//        skipping the missing-key check and clean.push().
++// ============================================================
++
++const rawData = [
++  '{"user":"Alex","age":25}',
++  '{"id":2}',
++  '{invalid}',
++  '{"user":"Mina","age":"22"}'
++];
++
++const REQUIRED_KEYS = ["user", "age"];
++
++class MissingKeyError extends Error {
++  constructor(keys) {
++    super(`Missing key(s): ${keys.join(", ")}`);
++    this.name = "MissingKeyError";
++  }
++}
++
++function auditEntries(entries) {
++  const clean = [];
++  const errors = [];
++
++  for (let i = 0; i < entries.length; i++) {
++    const line = i + 1;                       // human-friendly line number
++    try {
++      const obj = JSON.parse(entries[i]);     // <-- BREAKPOINT: throws SyntaxError for '{invalid}'
++      const missing = REQUIRED_KEYS.filter((key) => !(key in obj));
++      if (missing.length > 0) throw new MissingKeyError(missing);
++      clean.push(obj);                        // only reached when parse + validation passed
++    } catch (err) {
++      // Control lands here immediately when anything above throws.
++      const type = err instanceof SyntaxError ? "Invalid JSON" : "Missing keys";
++      errors.push({ line, type, message: err.message, raw: entries[i] });
++    }
++  }
++  return { clean, errors };
++}
++
++const { clean, errors } = auditEntries(rawData);
++
++console.log("=== JSON AUDIT ===\n");
++console.log("Clean entries:");
++console.log(clean);
++
++console.log("\nErrors:");
++for (const e of errors) {
++  console.log(`  Line ${e.line}: [${e.type}] ${e.message}   (raw: ${e.raw})`);
++}
++console.log(`\nValid: ${clean.length}  Invalid: ${errors.length}  Total: ${rawData.length}`);
++
++// ---------------- BONUS: convert age to Number, filter under-18 ----------------
++// Extra sample added so the filter has someone to remove.
++const bonusInput = [...rawData, '{"user":"Teen","age":"16"}'];
++const bonus = auditEntries(bonusInput);
++
++const adults = bonus.clean
++  .map((u) => ({ ...u, age: Number(u.age) }))          // "22" -> 22
++  .filter((u) => Number.isFinite(u.age) && u.age >= 18);
++
++console.log("\n=== BONUS: age as Number, under-18 removed ===");
++console.log(adults);
++console.log(`Removed under-18: ${bonus.clean.length - adults.length}`);
+\ No newline at end of file
